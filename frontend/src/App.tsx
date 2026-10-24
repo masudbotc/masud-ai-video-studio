@@ -1,0 +1,554 @@
+import {
+  BarChart3,
+  BookOpen,
+  CirclePlay,
+  Clapperboard,
+  Download,
+  Film,
+  FolderOpen,
+  Headphones,
+  ImagePlus,
+  Languages,
+  LayoutGrid,
+  ListVideo,
+  Mic,
+  Music2,
+  PanelLeftOpen,
+  Play,
+  Plus,
+  Save,
+  Search,
+  Settings,
+  Sparkles,
+  Star,
+  TrendingUp,
+  User,
+  Wand2,
+  Video
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
+
+type PageKey =
+  | 'create'
+  | 'videos'
+  | 'templates'
+  | 'voices'
+  | 'stock'
+  | 'brand'
+  | 'settings'
+  | 'profile';
+
+type ModeKey = 'text' | 'url' | 'blog';
+
+type Project = {
+  id: number;
+  name: string;
+  status: 'Queued' | 'Processing' | 'Completed' | 'Failed';
+  date: string;
+  duration: string;
+  format: string;
+};
+
+type Scene = {
+  id: number;
+  title: string;
+  duration: number;
+  visual: string;
+  caption: string;
+};
+
+const navItems: { key: PageKey; label: string; icon: any }[] = [
+  { key: 'create', label: 'Create Video', icon: Plus },
+  { key: 'videos', label: 'My Videos', icon: Film },
+  { key: 'templates', label: 'Templates', icon: LayoutGrid },
+  { key: 'voices', label: 'AI Voices', icon: Mic },
+  { key: 'stock', label: 'Stock Media', icon: ImagePlus },
+  { key: 'brand', label: 'Brand Kit', icon: Sparkles },
+  { key: 'settings', label: 'Settings', icon: Settings },
+  { key: 'profile', label: 'User Profile', icon: User }
+];
+
+const projectRows: Project[] = [
+  { id: 1, name: 'Product Launch Reel', status: 'Completed', date: 'Today', duration: '00:47', format: '1080p' },
+  { id: 2, name: 'Marketing Story', status: 'Processing', date: '2 days ago', duration: '00:58', format: '720p' },
+  { id: 3, name: 'YouTube Shorts', status: 'Queued', date: '3 days ago', duration: '00:31', format: '1080p' },
+  { id: 4, name: 'Explainer Demo', status: 'Failed', date: 'Last week', duration: '00:49', format: '720p' }
+];
+
+const scenes: Scene[] = [
+  { id: 1, title: 'Opening Hook', duration: 4, visual: 'Futuristic city skyline', caption: 'Turn your ideas into videos.' },
+  { id: 2, title: 'Problem Story', duration: 6, visual: 'Man using laptop', caption: 'Content teams move fast.' },
+  { id: 3, title: 'Product Showcase', duration: 7, visual: 'Dashboard mockup', caption: 'Generate scenes with AI magic.' },
+  { id: 4, title: 'Final CTA', duration: 5, visual: 'Camera close-up', caption: 'Export in MP4 and share.' }
+];
+
+const voices = [
+  { name: 'Nadia', lang: 'Bengali', style: 'Warm', active: true },
+  { name: 'Arif', lang: 'English', style: 'Professional', active: false },
+  { name: 'Sadia', lang: 'Bengali', style: 'Energetic', active: false },
+  { name: 'Daniel', lang: 'English', style: 'Narrator', active: false }
+];
+
+const templates = [
+  'Product Promo', 'Startup Story', 'Educational Reel', 'Social Ads', 'Corporate Update', 'Podcast Visuals'
+];
+
+const formatStyle = {
+  Queued: 'bg-slate-100 text-slate-700',
+  Processing: 'bg-amber-100 text-amber-700',
+  Completed: 'bg-emerald-100 text-emerald-700',
+  Failed: 'bg-rose-100 text-rose-700'
+};
+
+function App() {
+  const [activePage, setActivePage] = useState<PageKey>('create');
+  const [activeMode, setActiveMode] = useState<ModeKey>('text');
+  const [script, setScript] = useState(
+    'Build a high-converting product story for a modern AI video studio. Highlight the workflow, the team, and the final call to action.'
+  );
+
+  const characterCount = useMemo(() => script.length, [script]);
+
+  const renderPage = () => {
+    if (activePage === 'videos') {
+      return (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-sky-600 font-medium">Library</p>
+              <h2 className="text-3xl font-bold text-slate-900">My Videos</h2>
+            </div>
+            <button className="flex items-center gap-2 rounded-xl bg-slate-900 text-white px-4 py-2.5 font-medium shadow-soft">
+              <Plus size={16} /> New Project
+            </button>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+            <table className="min-w-full text-left">
+              <thead className="bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-5 py-4 font-medium">Project</th>
+                  <th className="px-5 py-4 font-medium">Status</th>
+                  <th className="px-5 py-4 font-medium">Date</th>
+                  <th className="px-5 py-4 font-medium">Duration</th>
+                  <th className="px-5 py-4 font-medium">Format</th>
+                </tr>
+              </thead>
+              <tbody>
+                {projectRows.map((project) => (
+                  <tr key={project.id} className="border-t border-slate-200">
+                    <td className="px-5 py-4 font-semibold text-slate-800">{project.name}</td>
+                    <td className="px-5 py-4">
+                      <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${formatStyle[project.status]}`}>
+                        {project.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-4 text-slate-600">{project.date}</td>
+                    <td className="px-5 py-4 text-slate-600">{project.duration}</td>
+                    <td className="px-5 py-4 text-slate-600">{project.format}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    }
+
+    if (activePage === 'templates') {
+      return (
+        <div className="space-y-6">
+          <div>
+            <p className="text-sm text-sky-600 font-medium">Creative Starter Pack</p>
+            <h2 className="text-3xl font-bold text-slate-900">Templates</h2>
+          </div>
+          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {templates.map((template, index) => (
+              <div key={template} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
+                <div className="mb-4 h-28 rounded-xl gradient-card flex items-center justify-center text-3xl font-bold text-sky-700">
+                  {index + 1}
+                </div>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-semibold text-slate-900">{template}</h3>
+                    <p className="text-sm text-slate-500">Ready to customize</p>
+                  </div>
+                  <button className="rounded-lg bg-sky-100 px-3 py-2 text-sm font-medium text-sky-700">Use</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (activePage === 'voices') {
+      return (
+        <div className="space-y-6">
+          <div>
+            <p className="text-sm text-violet-600 font-medium">AI Voice Studio</p>
+            <h2 className="text-3xl font-bold text-slate-900">AI Voices</h2>
+          </div>
+          <div className="grid xl:grid-cols-2 gap-4">
+            {voices.map((voice) => (
+              <div key={voice.name} className={`rounded-2xl border p-5 shadow-soft ${voice.active ? 'border-sky-200 bg-sky-50' : 'border-slate-200 bg-white'}`}>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-semibold text-slate-900">{voice.name}</h3>
+                    <p className="text-sm text-slate-500">{voice.lang} • {voice.style}</p>
+                  </div>
+                  <button className="rounded-full bg-slate-900 px-3 py-2 text-sm text-white">Preview</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (activePage === 'stock') {
+      return (
+        <div className="space-y-6">
+          <div>
+            <p className="text-sm text-indigo-600 font-medium">Creative Assets</p>
+            <h2 className="text-3xl font-bold text-slate-900">Stock Media</h2>
+          </div>
+          <div className="grid md:grid-cols-3 gap-4">
+            {['Urban Business', 'Product Closeup', 'Nature B-roll', 'Office Lifestyle', 'Travel Footage', 'Lifestyle Story'].map((title, index) => (
+              <div key={title} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-soft">
+                <div className="h-32 bg-gradient-to-br from-sky-100 via-indigo-100 to-violet-100 flex items-center justify-center text-xl font-bold text-slate-700">
+                  {index + 1}
+                </div>
+                <div className="p-4">
+                  <h3 className="font-semibold text-slate-900">{title}</h3>
+                  <p className="mt-1 text-sm text-slate-500">Royalty-free media • HD</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (activePage === 'brand') {
+      return (
+        <div className="space-y-6">
+          <div>
+            <p className="text-sm text-cyan-600 font-medium">Identity System</p>
+            <h2 className="text-3xl font-bold text-slate-900">Brand Kit</h2>
+          </div>
+          <div className="grid xl:grid-cols-2 gap-6">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
+              <h3 className="font-semibold text-slate-900">Brand Colors</h3>
+              <div className="mt-4 flex gap-3">
+                {['#2563eb', '#7c3aed', '#0f172a', '#f8fafc'].map((color) => (
+                  <div key={color} className="flex-1">
+                    <div className="h-20 rounded-xl" style={{ background: color }} />
+                    <p className="mt-2 text-xs font-medium uppercase text-slate-500">{color}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
+              <h3 className="font-semibold text-slate-900">Logo Settings</h3>
+              <p className="mt-3 text-slate-600">Masud AI Video Studio</p>
+              <p className="mt-1 text-sm text-slate-500">Tagline: “Turn Your Ideas Into Videos.”</p>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (activePage === 'settings') {
+      return (
+        <div className="space-y-6">
+          <div>
+            <p className="text-sm text-slate-600 font-medium">Workspace</p>
+            <h2 className="text-3xl font-bold text-slate-900">Settings</h2>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
+              <h3 className="font-semibold text-slate-900">AI integrations</h3>
+              <div className="mt-4 space-y-3">
+                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm"><span>OpenAI</span><span className="text-amber-600">Not configured</span></div>
+                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm"><span>ElevenLabs</span><span className="text-amber-600">Demo mode</span></div>
+                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm"><span>FFmpeg</span><span className="text-emerald-600">Ready</span></div>
+              </div>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
+              <h3 className="font-semibold text-slate-900">Usage</h3>
+              <div className="mt-4">
+                <div className="flex justify-between text-sm"><span>Free credits</span><span>18 / 30</span></div>
+                <div className="mt-2 h-2.5 rounded-full bg-slate-100">
+                  <div className="h-full w-[60%] rounded-full bg-gradient-to-r from-sky-500 to-violet-500" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (activePage === 'profile') {
+      return (
+        <div className="space-y-6">
+          <div>
+            <p className="text-sm text-violet-600 font-medium">Account</p>
+            <h2 className="text-3xl font-bold text-slate-900">User Profile</h2>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-soft">
+            <div className="flex items-center gap-4">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-violet-600 text-lg font-bold text-white">MS</div>
+              <div>
+                <h3 className="text-xl font-semibold text-slate-900">Masud Sarker</h3>
+                <p className="text-slate-500">masud@ai-video.studio</p>
+              </div>
+            </div>
+            <div className="mt-6 grid gap-4 md:grid-cols-3">
+              <div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Projects</p><p className="mt-2 text-2xl font-bold text-slate-900">42</p></div>
+              <div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Videos</p><p className="mt-2 text-2xl font-bold text-slate-900">18</p></div>
+              <div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Plan</p><p className="mt-2 text-2xl font-bold text-slate-900">Free</p></div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          <div>
+            <p className="text-sm text-sky-600 font-medium">Video Creator</p>
+            <h2 className="text-3xl font-bold text-slate-900">Create Video</h2>
+          </div>
+          <div className="flex items-center gap-2 rounded-full bg-slate-100 p-1">
+            {[
+              { key: 'text', label: 'Text to Video' },
+              { key: 'url', label: 'URL to Video' },
+              { key: 'blog', label: 'Blog to Video' }
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                onClick={() => setActiveMode(tab.key as ModeKey)}
+                className={`rounded-full px-4 py-2 text-sm font-medium transition ${
+                  activeMode === tab.key ? 'bg-slate-900 text-white shadow' : 'text-slate-600'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid gap-6 xl:grid-cols-[1.5fr_0.9fr]">
+          <div className="space-y-6">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <div>
+                  <h3 className="font-semibold text-slate-900">Script Editor</h3>
+                  <p className="text-sm text-slate-500">Write or paste content for AI generation</p>
+                </div>
+                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{characterCount} chars</span>
+              </div>
+
+              <textarea
+                value={script}
+                onChange={(e) => setScript(e.target.value)}
+                className="h-44 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-4 text-slate-700 outline-none ring-0 transition focus:border-sky-400"
+                placeholder="Paste your script or article here..."
+              />
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button className="flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-soft">
+                  <Wand2 size={16} /> Generate Script
+                </button>
+                <button className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700">
+                  <Sparkles size={16} /> Rewrite
+                </button>
+                <button className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700">
+                  <Save size={16} /> Save Draft
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
+              <div className="mb-4 flex items-center justify-between">
+                <h3 className="font-semibold text-slate-900">Storyboard</h3>
+                <span className="text-sm text-slate-500">Auto-generated scenes</span>
+              </div>
+              <div className="space-y-3">
+                {scenes.map((scene) => (
+                  <div key={scene.id} className="flex gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-gradient-to-br from-sky-500 to-violet-500 font-bold text-white">
+                      {scene.id}
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-slate-800">{scene.title}</p>
+                        <span className="text-xs text-slate-500">{scene.duration}s</span>
+                      </div>
+                      <p className="mt-1 text-sm text-slate-600">Visual: {scene.visual}</p>
+                      <p className="mt-1 text-sm text-slate-500">Caption: {scene.caption}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-6">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
+              <h3 className="font-semibold text-slate-900">AI Settings</h3>
+              <div className="mt-4 space-y-4">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">Voice</label>
+                  <select className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-700 outline-none focus:border-sky-400">
+                    <option>Nadia (Bengali)</option>
+                    <option>Arif (English)</option>
+                    <option>Sadia (Bengali)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">Language</label>
+                  <select className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-700 outline-none focus:border-sky-400">
+                    <option>English</option>
+                    <option>Bengali</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">Aspect Ratio</label>
+                  <select className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-700 outline-none focus:border-sky-400">
+                    <option>16:9 Landscape</option>
+                    <option>9:16 Vertical</option>
+                    <option>1:1 Square</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">Export</label>
+                  <select className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-700 outline-none focus:border-sky-400">
+                    <option>720p</option>
+                    <option>1080p</option>
+                    <option>4K</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
+              <h3 className="font-semibold text-slate-900">Preview</h3>
+              <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-slate-950">
+                <div className="relative h-56 bg-gradient-to-br from-slate-900 via-sky-900 to-violet-950 p-4">
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.2),_transparent_55%)]" />
+                  <div className="absolute left-4 top-4 rounded-full bg-white/10 px-2 py-1 text-xs text-white">Scene 1</div>
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-4 text-white">
+                    <p className="font-medium">Turn Your Ideas Into Videos.</p>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-4 flex items-center justify-between">
+                <button className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white">
+                  <Play size={16} /> Preview
+                </button>
+                <button className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white">
+                  <Download size={16} /> Export MP4
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="app-shell p-4 md:p-6">
+      <div className="mx-auto max-w-[1600px] overflow-hidden rounded-[28px] border border-slate-200 bg-white/70 shadow-soft">
+        <div className="flex min-h-[920px] flex-col xl:flex-row">
+          <aside className="sidebar-panel w-full xl:w-72 shrink-0 p-4 md:p-6">
+            <div className="mb-8 flex items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-violet-500 text-lg font-bold text-white">
+                M
+              </div>
+              <div>
+                <h1 className="text-lg font-semibold text-white">Masud AI Video Studio</h1>
+                <p className="text-xs text-slate-300">Turn Your Ideas Into Videos.</p>
+              </div>
+            </div>
+
+            <nav className="space-y-2">
+              {navItems.map(({ key, label, icon: Icon }) => (
+                <button
+                  key={key}
+                  onClick={() => setActivePage(key)}
+                  className={`flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-left transition ${
+                    activePage === key ? 'nav-link-active text-white border-sky-500/60' : 'border-transparent text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  }`}
+                >
+                  <Icon size={18} />
+                  <span className="font-medium">{label}</span>
+                </button>
+              ))}
+            </nav>
+
+            <div className="mt-8 rounded-2xl border border-slate-700 bg-slate-800/80 p-4">
+              <div className="flex items-center justify-between text-slate-200">
+                <span className="text-sm font-medium">Usage</span>
+                <span className="text-xs text-sky-300">18/30</span>
+              </div>
+              <div className="mt-3 h-2.5 rounded-full bg-slate-700">
+                <div className="h-full w-[60%] rounded-full bg-gradient-to-r from-sky-500 to-violet-500" />
+              </div>
+            </div>
+          </aside>
+
+          <main className="flex-1 bg-slate-50/40 p-4 md:p-6 lg:p-8 custom-scroll">
+            <header className="mb-6 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <button className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 xl:hidden">
+                  <PanelLeftOpen size={18} />
+                </button>
+                <div>
+                  <p className="text-sm text-slate-500">Overview</p>
+                  <h2 className="text-2xl font-bold text-slate-900">Dashboard</h2>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-600 md:flex">
+                  <Search size={16} />
+                  <span className="text-sm">Search projects</span>
+                </div>
+                <button className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-soft">
+                  <CirclePlay size={16} /> Render Video
+                </button>
+              </div>
+            </header>
+
+            <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              {[
+                { label: 'Active projects', value: '12', icon: FolderOpen, accent: 'sky' },
+                { label: 'Render queue', value: '4', icon: ListVideo, accent: 'violet' },
+                { label: 'AI voices', value: '9', icon: Languages, accent: 'cyan' },
+                { label: 'Avg. watch time', value: '1m 42s', icon: TrendingUp, accent: 'indigo' }
+              ].map(({ label, value, icon: Icon, accent }) => (
+                <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-soft">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-slate-500">{label}</span>
+                    <div className={`rounded-xl bg-${accent}-100 p-2 text-${accent}-600`}>
+                      <Icon size={18} />
+                    </div>
+                  </div>
+                  <div className="mt-4 text-3xl font-bold text-slate-900">{value}</div>
+                </div>
+              ))}
+            </div>
+
+            {renderPage()}
+          </main>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default App;
