@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS projects (
   aspect_ratio TEXT DEFAULT '16:9',
   voice_name TEXT,
   language TEXT,
-  export_quality TEXT DEFAULT '1080p',
+  export_quality TEXT DEFAULT '720p',
   created_at TEXT DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id)

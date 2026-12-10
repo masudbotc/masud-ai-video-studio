@@ -17,6 +17,7 @@ Masud AI Video Studio is a modern AI video creation MVP inspired by the workflow
 - SQLite-backed projects, scenes, and render status
 - Automatic storyboard generation in demo or OpenAI mode
 - Background FFmpeg MP4 rendering with downloadable output
+- One-click automatic storyboard, stock-footage, subtitle, and voiceover production
 
 ## Tech stack
 
@@ -59,11 +60,18 @@ Visit http://localhost:8000/docs
 
 ## Environment variables
 
-Copy `.env.example` to `.env` and fill in the providers you want to enable.
+Copy `.env.example` to `backend/.env` and add free provider keys if you want to enable them.
 
 ```bash
-cp .env.example .env
+cp .env.example backend/.env
 ```
+
+### Free automatic-production providers
+
+- Add a free Gemini API key to `GEMINI_API_KEY` for AI-written scripts and scenes. Free quotas and availability depend on Google's current terms; `ENABLE_AI_GENERATION=true` and `AI_PROVIDER=gemini` are the defaults. OpenAI (a potentially paid provider) is never selected unless `AI_PROVIDER=openai` is explicitly set.
+- Add a free Pexels API key to `PEXELS_API_KEY` to search and include stock footage. Pexels applies request limits.
+- Install FFmpeg and `espeak-ng` (or `espeak`) on the backend host for MP4 rendering and local narration (Ubuntu/Debian: `sudo apt install ffmpeg espeak-ng`). No paid provider is required; without a Pexels key, the app renders captioned backgrounds instead of stock footage.
+- API keys must stay in the backend `.env`; do not put them in frontend environment variables or commit them.
 
 ## Local development notes
 

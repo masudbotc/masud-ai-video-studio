@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -15,7 +15,7 @@ class Project(Base):
     aspect_ratio = Column(String, default="16:9")
     voice_name = Column(String)
     language = Column(String)
-    export_quality = Column(String, default="1080p")
+    export_quality = Column(String, default="720p")
     render_progress = Column(Integer, default=0)
     storage_path = Column(Text)
     error_message = Column(Text)

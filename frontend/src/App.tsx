@@ -106,6 +106,11 @@ function App() {
   const [renderProgress, setRenderProgress] = useState(0);
   const [downloadPath, setDownloadPath] = useState('');
   const [busy, setBusy] = useState(false);
+  const [productionError, setProductionError] = useState('');
+  const [language, setLanguage] = useState('English');
+  const [voiceName, setVoiceName] = useState('default');
+  const [aspectRatio, setAspectRatio] = useState('16:9');
+  const [exportQuality, setExportQuality] = useState('720p');
   const [script, setScript] = useState(
     'Build a high-converting product story for a modern AI video studio. Highlight the workflow, the team, and the final call to action.'
   );
@@ -143,7 +148,19 @@ function App() {
         const project = await response.json();
         setRenderStatus(project.status);
         setRenderProgress(project.render_progress || 0);
-        if (project.storage_path) setDownloadPath(`${API_BASE}${project.storage_path}`);
+        setProductionError(project.error_message || '');
+        if (project.scenes?.length) {
+          setScenes(project.scenes.map((scene: any) => ({
+            id: scene.id,
+            title: scene.title,
+            duration: scene.duration,
+            visual: scene.visual,
+            caption: scene.caption,
+          })));
+        }
+        if (project.script) setScript(project.script);
+        if (project.storage_path) setDownloadPath(`${API_BASE}/api/projects/${currentProjectId}/download`);
+        if (!['Queued', 'Processing'].includes(project.status)) await refreshProjects();
       } catch {
         // Keep polling and surface no extra network noise.
       }
@@ -151,43 +168,63 @@ function App() {
     return () => window.clearInterval(timer);
   }, [currentProjectId, renderStatus]);
 
-  const saveDraft = async () => {
-    setBusy(true);
+  const saveDraft = async (manageBusy = true) => {
+    if (manageBusy) setBusy(true);
     try {
       let projectId = currentProjectId;
       if (!projectId) {
         const response = await fetch(`${API_BASE}/api/projects`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: 'Untitled AI Video', mode: activeMode, script, status: 'Draft' }),
+          body: JSON.stringify({
+            name: 'Untitled AI Video',
+            mode: activeMode,
+            script,
+            status: 'Draft',
+            aspect_ratio: aspectRatio,
+            language,
+            voice_name: voiceName,
+            export_quality: exportQuality,
+          }),
         });
-        if (!response.ok) throw new Error('Could not create project');
+        if (!response.ok) throw new Error((await response.json()).detail || 'Could not create project');
         const project = await response.json();
         projectId = project.id;
         setCurrentProjectId(project.id);
       } else {
-        await fetch(`${API_BASE}/api/projects/${projectId}`, {
+        const response = await fetch(`${API_BASE}/api/projects/${projectId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ script }),
+          body: JSON.stringify({
+            script,
+            mode: activeMode,
+            aspect_ratio: aspectRatio,
+            language,
+            voice_name: voiceName,
+            export_quality: exportQuality,
+          }),
         });
+        if (!response.ok) throw new Error((await response.json()).detail || 'Could not save project');
       }
       await refreshProjects();
       setRenderStatus('Draft saved');
+      setProductionError('');
       return projectId;
+    } catch (error) {
+      setProductionError(error instanceof Error ? error.message : 'Could not save project');
+      return null;
     } finally {
-      setBusy(false);
+      if (manageBusy) setBusy(false);
     }
-    return null;
   };
 
   const generateStoryboard = async () => {
     setBusy(true);
     try {
-      const projectId = await saveDraft();
+      const projectId = await saveDraft(false);
       if (!projectId) return;
       const response = await fetch(`${API_BASE}/api/projects/${projectId}/generate`, { method: 'POST' });
-      if (!response.ok) throw new Error('Could not generate storyboard');
+      if (!response.ok) throw new Error((await response.json()).detail || 'Could not generate storyboard');
       const data = await response.json();
       setScript(data.project.script);
       setScenes(data.project.scenes.map((scene: any) => ({
@@ -199,23 +236,49 @@ function App() {
       })));
       setRenderStatus('Storyboard ready');
       setRenderProgress(0);
+      setProductionError('');
       await refreshProjects();
+    } catch (error) {
+      setProductionError(error instanceof Error ? error.message : 'Storyboard generation failed');
     } finally {
       setBusy(false);
     }
   };
 
   const renderVideo = async () => {
-    const projectId = currentProjectId || await saveDraft();
-    if (!projectId) return;
     setBusy(true);
     try {
+      const projectId = currentProjectId || await saveDraft(false);
+      if (!projectId) return;
       const response = await fetch(`${API_BASE}/api/projects/${projectId}/render`, { method: 'POST' });
-      if (!response.ok) throw new Error('Could not start render');
+      if (!response.ok) throw new Error((await response.json()).detail || 'Could not start render');
       const project = await response.json();
       setRenderStatus(project.status);
       setRenderProgress(project.render_progress || 0);
       setDownloadPath('');
+      setProductionError('');
+    } catch (error) {
+      setProductionError(error instanceof Error ? error.message : 'Could not start render');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const autoProduce = async () => {
+    setProductionError('');
+    setBusy(true);
+    try {
+      const projectId = await saveDraft(false);
+      if (!projectId) return;
+      const response = await fetch(`${API_BASE}/api/projects/${projectId}/auto-produce`, { method: 'POST' });
+      if (!response.ok) throw new Error((await response.json()).detail || 'Could not start automatic production');
+      const project = await response.json();
+      setRenderStatus(project.status);
+      setRenderProgress(project.render_progress || 0);
+      setDownloadPath('');
+      await refreshProjects();
+    } catch (error) {
+      setProductionError(error instanceof Error ? error.message : 'Automatic production failed');
     } finally {
       setBusy(false);
     }
@@ -477,10 +540,17 @@ function App() {
                 <button disabled={busy} onClick={generateStoryboard} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-60">
                   <Sparkles size={16} /> Rewrite
                 </button>
-                <button disabled={busy} onClick={saveDraft} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-60">
+                <button disabled={busy} onClick={() => void saveDraft()} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-60">
                   <Save size={16} /> Save Draft
                 </button>
+                <button disabled={busy || !script.trim()} onClick={autoProduce} className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-soft disabled:opacity-60">
+                  <CirclePlay size={16} /> {busy || renderStatus === 'Processing' ? 'Producing…' : 'Auto-create video'}
+                </button>
               </div>
+              <p className="mt-3 text-sm text-slate-500">
+                Status: {renderStatus}{['Queued', 'Processing'].includes(renderStatus) ? ` (${renderProgress}%)` : ''}
+              </p>
+              {productionError && <p role="alert" className="mt-2 text-sm text-rose-600">{productionError}</p>}
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-soft">
@@ -514,33 +584,33 @@ function App() {
               <div className="mt-4 space-y-4">
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700">Voice</label>
-                  <select className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-700 outline-none focus:border-sky-400">
-                    <option>Nadia (Bengali)</option>
-                    <option>Arif (English)</option>
-                    <option>Sadia (Bengali)</option>
+                  <select value={voiceName} onChange={(event) => setVoiceName(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-700 outline-none focus:border-sky-400">
+                    <option value="default">Free system voice (by language)</option>
+                    <option value="en-us">English (US)</option>
+                    <option value="bn">Bengali (if installed on server)</option>
                   </select>
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700">Language</label>
-                  <select className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-700 outline-none focus:border-sky-400">
-                    <option>English</option>
-                    <option>Bengali</option>
+                  <select value={language} onChange={(event) => setLanguage(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-700 outline-none focus:border-sky-400">
+                    <option value="English">English</option>
+                    <option value="Bengali">Bengali</option>
                   </select>
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700">Aspect Ratio</label>
-                  <select className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-700 outline-none focus:border-sky-400">
-                    <option>16:9 Landscape</option>
-                    <option>9:16 Vertical</option>
-                    <option>1:1 Square</option>
+                  <select value={aspectRatio} onChange={(event) => setAspectRatio(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-700 outline-none focus:border-sky-400">
+                    <option value="16:9">16:9 Landscape</option>
+                    <option value="9:16">9:16 Vertical</option>
+                    <option value="1:1">1:1 Square</option>
                   </select>
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium text-slate-700">Export</label>
-                  <select className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-700 outline-none focus:border-sky-400">
-                    <option>720p</option>
-                    <option>1080p</option>
-                    <option>4K</option>
+                  <select value={exportQuality} onChange={(event) => setExportQuality(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-slate-700 outline-none focus:border-sky-400">
+                    <option value="720p">720p</option>
+                    <option value="1080p">1080p</option>
+                    <option value="4K">4K</option>
                   </select>
                 </div>
               </div>

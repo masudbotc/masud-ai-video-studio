@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -6,7 +8,6 @@ from app.config import settings
 from app.database import Base, engine
 from app.models import Project, Scene
 from app.routers import auth, projects
-import os
 
 app = FastAPI(title="Masud AI Video Studio API", version="1.0.0")
 
@@ -39,8 +40,10 @@ def config_status() -> dict:
         "ai_generation_enabled": settings.enable_ai_generation,
         "providers": {
             "openai": bool(settings.openai_api_key),
+            "gemini": bool(settings.gemini_api_key),
+            "pexels": bool(settings.pexels_api_key),
             "tts": settings.default_tts_provider,
             "stock_media": settings.stock_media_provider,
         },
-        "message": "Demo mode is active. Configure provider keys to enable real AI generation."
+        "message": "Automatic production uses free-quota provider keys when configured; without them it uses script-based scenes and generated backgrounds."
     }

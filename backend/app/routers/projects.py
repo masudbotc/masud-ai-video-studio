@@ -1,4 +1,8 @@
+import re
+from pathlib import Path
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -51,6 +55,10 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
         mode=payload.mode,
         script=payload.script,
         status=payload.status,
+        aspect_ratio=payload.aspect_ratio,
+        language=payload.language,
+        voice_name=payload.voice_name,
+        export_quality=payload.export_quality,
     )
     db.add(project)
     db.commit()
@@ -86,7 +94,10 @@ def generate_project(project_id: int, db: Session = Depends(get_db)):
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
-    story = generate_story(project.script or project.name)
+    try:
+        story = generate_story(project.script or project.name)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Storyboard provider failed: {exc}") from exc
     project.status = "Draft"
     project.script = story["script"]
     project.render_progress = 0
@@ -125,6 +136,7 @@ def run_render(project_id: int):
             {
                 "duration": scene.duration_seconds,
                 "caption": scene.subtitle_text or "",
+                "visual": scene.visual_prompt or "",
             }
             for scene in sorted(project.scenes, key=lambda item: item.scene_index)
         ]
@@ -136,7 +148,14 @@ def run_render(project_id: int):
 
         project.render_progress = 55
         db.commit()
-        output, error = render_mp4(scenes, project.aspect_ratio or "16:9", project.export_quality or "1080p")
+        output, error = render_mp4(
+            scenes,
+            project.aspect_ratio or "16:9",
+            project.export_quality or "1080p",
+            project.script or "",
+            project.language,
+            project.voice_name,
+        )
 
         if error:
             project.status = "Failed"
@@ -147,6 +166,71 @@ def run_render(project_id: int):
             project.render_progress = 100
             project.storage_path = f"/storage/videos/{output.name}"
         db.commit()
+    finally:
+        db.close()
+
+
+def run_auto_production(project_id: int):
+    db = next(get_db())
+    try:
+        project = db.query(Project).filter(Project.id == project_id).first()
+        if not project:
+            return
+
+        project.status = "Processing"
+        project.render_progress = 5
+        project.error_message = None
+        db.commit()
+
+        story = generate_story(project.script or project.name)
+        project.script = story["script"]
+        for scene in list(project.scenes):
+            db.delete(scene)
+        db.flush()
+        for index, scene in enumerate(story["scenes"], 1):
+            project.scenes.append(Scene(
+                scene_index=index,
+                title=scene["title"],
+                duration_seconds=scene["duration"],
+                visual_prompt=scene["visual"],
+                subtitle_text=scene["caption"],
+            ))
+        project.render_progress = 25
+        db.commit()
+
+        scenes = [
+            {
+                "duration": scene.duration_seconds,
+                "caption": scene.subtitle_text or "",
+                "visual": scene.visual_prompt or "",
+            }
+            for scene in sorted(project.scenes, key=lambda item: item.scene_index)
+        ]
+        output, error = render_mp4(
+            scenes,
+            project.aspect_ratio or "16:9",
+            project.export_quality or "1080p",
+            project.script or "",
+            project.language,
+            project.voice_name,
+        )
+        if error:
+            project.status = "Failed"
+            project.render_progress = 0
+            project.error_message = error
+        else:
+            project.status = "Completed"
+            project.render_progress = 100
+            project.storage_path = f"/storage/videos/{output.name}"
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        project = db.query(Project).filter(Project.id == project_id).first()
+        if project:
+            project.status = "Failed"
+            project.render_progress = 0
+            project.error_message = f"Automatic production failed: {exc}"
+            db.commit()
     finally:
         db.close()
 
@@ -167,9 +251,38 @@ def render_project(project_id: int, background_tasks: BackgroundTasks, db: Sessi
     return serialize_project(project)
 
 
+@router.post("/{project_id}/auto-produce")
+def auto_produce(project_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    if not (project.script or project.name).strip():
+        raise HTTPException(status_code=400, detail="Add a script or project name first")
+
+    project.status = "Queued"
+    project.render_progress = 0
+    project.error_message = None
+    project.storage_path = None
+    db.commit()
+    background_tasks.add_task(run_auto_production, project_id)
+    return serialize_project(project)
+
+
 @router.get("/{project_id}")
 def get_project(project_id: int, db: Session = Depends(get_db)):
     project = db.query(Project).filter(Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     return serialize_project(project)
+
+
+@router.get("/{project_id}/download")
+def download_project_video(project_id: int, db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project or not project.storage_path:
+        raise HTTPException(status_code=404, detail="Rendered video not found")
+    video_path = Path("storage/videos") / Path(project.storage_path).name
+    if not video_path.is_file():
+        raise HTTPException(status_code=404, detail="Rendered video file is missing")
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", project.name).strip("-") or "video"
+    return FileResponse(video_path, media_type="video/mp4", filename=f"{safe_name}.mp4")
