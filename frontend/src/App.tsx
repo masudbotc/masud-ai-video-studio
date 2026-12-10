@@ -26,7 +26,9 @@ import {
   Wand2,
   Video
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '');
 
 type PageKey =
   | 'create'
@@ -43,10 +45,10 @@ type ModeKey = 'text' | 'url' | 'blog';
 type Project = {
   id: number;
   name: string;
-  status: 'Queued' | 'Processing' | 'Completed' | 'Failed';
-  date: string;
-  duration: string;
-  format: string;
+  status: 'Draft' | 'Queued' | 'Processing' | 'Completed' | 'Failed';
+  date?: string;
+  duration?: string;
+  format?: string;
 };
 
 type Scene = {
@@ -68,14 +70,7 @@ const navItems: { key: PageKey; label: string; icon: any }[] = [
   { key: 'profile', label: 'User Profile', icon: User }
 ];
 
-const projectRows: Project[] = [
-  { id: 1, name: 'Product Launch Reel', status: 'Completed', date: 'Today', duration: '00:47', format: '1080p' },
-  { id: 2, name: 'Marketing Story', status: 'Processing', date: '2 days ago', duration: '00:58', format: '720p' },
-  { id: 3, name: 'YouTube Shorts', status: 'Queued', date: '3 days ago', duration: '00:31', format: '1080p' },
-  { id: 4, name: 'Explainer Demo', status: 'Failed', date: 'Last week', duration: '00:49', format: '720p' }
-];
-
-const scenes: Scene[] = [
+const initialScenes: Scene[] = [
   { id: 1, title: 'Opening Hook', duration: 4, visual: 'Futuristic city skyline', caption: 'Turn your ideas into videos.' },
   { id: 2, title: 'Problem Story', duration: 6, visual: 'Man using laptop', caption: 'Content teams move fast.' },
   { id: 3, title: 'Product Showcase', duration: 7, visual: 'Dashboard mockup', caption: 'Generate scenes with AI magic.' },
@@ -94,6 +89,7 @@ const templates = [
 ];
 
 const formatStyle = {
+  Draft: 'bg-sky-100 text-sky-700',
   Queued: 'bg-slate-100 text-slate-700',
   Processing: 'bg-amber-100 text-amber-700',
   Completed: 'bg-emerald-100 text-emerald-700',
@@ -103,11 +99,127 @@ const formatStyle = {
 function App() {
   const [activePage, setActivePage] = useState<PageKey>('create');
   const [activeMode, setActiveMode] = useState<ModeKey>('text');
+  const [projectRows, setProjectRows] = useState<Project[]>([]);
+  const [scenes, setScenes] = useState<Scene[]>(initialScenes);
+  const [currentProjectId, setCurrentProjectId] = useState<number | null>(null);
+  const [renderStatus, setRenderStatus] = useState('Ready');
+  const [renderProgress, setRenderProgress] = useState(0);
+  const [downloadPath, setDownloadPath] = useState('');
+  const [busy, setBusy] = useState(false);
   const [script, setScript] = useState(
     'Build a high-converting product story for a modern AI video studio. Highlight the workflow, the team, and the final call to action.'
   );
 
   const characterCount = useMemo(() => script.length, [script]);
+
+  const refreshProjects = async () => {
+    try {
+      const response = await fetch(`${API_BASE}/api/projects`);
+      if (!response.ok) return;
+      const data = await response.json();
+      setProjectRows(data.items.map((project: any) => ({
+        id: project.id,
+        name: project.name,
+        status: project.status,
+        date: 'Today',
+        duration: `${project.scenes.reduce((total: number, scene: Scene) => total + scene.duration, 0)}s`,
+        format: project.export_quality || '1080p',
+      })));
+    } catch {
+      // The UI remains usable when the API is offline.
+    }
+  };
+
+  useEffect(() => {
+    refreshProjects();
+  }, []);
+
+  useEffect(() => {
+    if (!currentProjectId || !['Queued', 'Processing'].includes(renderStatus)) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/projects/${currentProjectId}`);
+        if (!response.ok) return;
+        const project = await response.json();
+        setRenderStatus(project.status);
+        setRenderProgress(project.render_progress || 0);
+        if (project.storage_path) setDownloadPath(`${API_BASE}${project.storage_path}`);
+      } catch {
+        // Keep polling and surface no extra network noise.
+      }
+    }, 1200);
+    return () => window.clearInterval(timer);
+  }, [currentProjectId, renderStatus]);
+
+  const saveDraft = async () => {
+    setBusy(true);
+    try {
+      let projectId = currentProjectId;
+      if (!projectId) {
+        const response = await fetch(`${API_BASE}/api/projects`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Untitled AI Video', mode: activeMode, script, status: 'Draft' }),
+        });
+        if (!response.ok) throw new Error('Could not create project');
+        const project = await response.json();
+        projectId = project.id;
+        setCurrentProjectId(project.id);
+      } else {
+        await fetch(`${API_BASE}/api/projects/${projectId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ script }),
+        });
+      }
+      await refreshProjects();
+      setRenderStatus('Draft saved');
+      return projectId;
+    } finally {
+      setBusy(false);
+    }
+    return null;
+  };
+
+  const generateStoryboard = async () => {
+    setBusy(true);
+    try {
+      const projectId = await saveDraft();
+      if (!projectId) return;
+      const response = await fetch(`${API_BASE}/api/projects/${projectId}/generate`, { method: 'POST' });
+      if (!response.ok) throw new Error('Could not generate storyboard');
+      const data = await response.json();
+      setScript(data.project.script);
+      setScenes(data.project.scenes.map((scene: any) => ({
+        id: scene.id,
+        title: scene.title,
+        duration: scene.duration,
+        visual: scene.visual,
+        caption: scene.caption,
+      })));
+      setRenderStatus('Storyboard ready');
+      setRenderProgress(0);
+      await refreshProjects();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const renderVideo = async () => {
+    const projectId = currentProjectId || await saveDraft();
+    if (!projectId) return;
+    setBusy(true);
+    try {
+      const response = await fetch(`${API_BASE}/api/projects/${projectId}/render`, { method: 'POST' });
+      if (!response.ok) throw new Error('Could not start render');
+      const project = await response.json();
+      setRenderStatus(project.status);
+      setRenderProgress(project.render_progress || 0);
+      setDownloadPath('');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const renderPage = () => {
     if (activePage === 'videos') {
@@ -118,7 +230,7 @@ function App() {
               <p className="text-sm text-sky-600 font-medium">Library</p>
               <h2 className="text-3xl font-bold text-slate-900">My Videos</h2>
             </div>
-            <button className="flex items-center gap-2 rounded-xl bg-slate-900 text-white px-4 py-2.5 font-medium shadow-soft">
+            <button onClick={() => { setActivePage('create'); setCurrentProjectId(null); setScenes(initialScenes); setDownloadPath(''); setRenderStatus('Ready'); }} className="flex items-center gap-2 rounded-xl bg-slate-900 text-white px-4 py-2.5 font-medium shadow-soft">
               <Plus size={16} /> New Project
             </button>
           </div>
@@ -359,13 +471,13 @@ function App() {
               />
 
               <div className="mt-4 flex flex-wrap gap-2">
-                <button className="flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-soft">
+                <button disabled={busy} onClick={generateStoryboard} className="flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-medium text-white shadow-soft disabled:opacity-60">
                   <Wand2 size={16} /> Generate Script
                 </button>
-                <button className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700">
+                <button disabled={busy} onClick={generateStoryboard} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-60">
                   <Sparkles size={16} /> Rewrite
                 </button>
-                <button className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700">
+                <button disabled={busy} onClick={saveDraft} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 disabled:opacity-60">
                   <Save size={16} /> Save Draft
                 </button>
               </div>
@@ -449,9 +561,15 @@ function App() {
                 <button className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white">
                   <Play size={16} /> Preview
                 </button>
-                <button className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white">
-                  <Download size={16} /> Export MP4
-                </button>
+                {downloadPath ? (
+                  <a href={downloadPath} download className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white">
+                    <Download size={16} /> Download MP4
+                  </a>
+                ) : (
+                  <button disabled={busy} onClick={renderVideo} className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-60">
+                    <Download size={16} /> {renderStatus === 'Processing' || renderStatus === 'Queued' ? `${renderProgress}%` : 'Export MP4'}
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -518,8 +636,8 @@ function App() {
                   <Search size={16} />
                   <span className="text-sm">Search projects</span>
                 </div>
-                <button className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-soft">
-                  <CirclePlay size={16} /> Render Video
+                <button disabled={busy} onClick={renderVideo} className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-600 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-soft disabled:opacity-60">
+                  <CirclePlay size={16} /> {renderStatus === 'Processing' || renderStatus === 'Queued' ? `Rendering ${renderProgress}%` : 'Render Video'}
                 </button>
               </div>
             </header>

@@ -1,8 +1,12 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
+from app.database import Base, engine
+from app.models import Project, Scene
 from app.routers import auth, projects
+import os
 
 app = FastAPI(title="Masud AI Video Studio API", version="1.0.0")
 
@@ -16,6 +20,10 @@ app.add_middleware(
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(projects.router, prefix="/api")
+
+os.makedirs("storage/videos", exist_ok=True)
+Base.metadata.create_all(bind=engine)
+app.mount("/storage", StaticFiles(directory="storage"), name="storage")
 
 
 @app.get("/health")

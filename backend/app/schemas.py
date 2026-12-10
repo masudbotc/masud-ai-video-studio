@@ -22,3 +22,6 @@ class ProjectUpdate(BaseModel):
     name: str | None = None
     status: str | None = None
     script: str | None = None
+    render_progress: int | None = None
+    storage_path: str | None = None
+    error_message: str | None = None

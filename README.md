@@ -14,6 +14,9 @@ Masud AI Video Studio is a modern AI video creation MVP inspired by the workflow
 - User profile, settings, templates, stock media, and brand kit pages
 - Demo-ready backend API with clear configuration status
 - Clear messages when AI services are not configured
+- SQLite-backed projects, scenes, and render status
+- Automatic storyboard generation in demo or OpenAI mode
+- Background FFmpeg MP4 rendering with downloadable output
 
 ## Tech stack
 
