@@ -33,6 +33,26 @@ def create_access_token(user_id: int) -> str:
     )
 
 
+def create_password_reset_token(user_id: int) -> str:
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+    return jwt.encode(
+        {"sub": str(user_id), "type": "password_reset", "exp": expires_at},
+        settings.secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+
+
+def decode_password_reset_token(token: str) -> int:
+    payload = jwt.decode(
+        token,
+        settings.secret_key,
+        algorithms=[settings.jwt_algorithm],
+    )
+    if payload.get("type") != "password_reset":
+        raise jwt.InvalidTokenError("Not a password reset token")
+    return int(payload["sub"])
+
+
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),

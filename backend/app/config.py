@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     jwt_access_token_expire_minutes: int = 120
 
     database_url: str = "sqlite:///./app.db"
+    start_render_worker: bool = True
+    worker_poll_seconds: float = 2.0
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
@@ -29,6 +31,17 @@ class Settings(BaseSettings):
     ffmpeg_path: str = "ffmpeg"
     render_service_url: str = ""
     render_api_key: str = ""
+
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
+    storage_bucket: str = "videos"
+    public_storage_url: str = ""
+
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
 
     enable_demo_mode: bool = True
     enable_real_render: bool = True

@@ -8,6 +8,7 @@ from app.config import settings
 from app.database import Base, engine
 from app.models import Project, Scene, User
 from app.routers import auth, projects
+from app.render_worker import start_render_worker
 
 app = FastAPI(title="Masud AI Video Studio API", version="1.0.0")
 
@@ -39,6 +40,11 @@ app.add_middleware(
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(projects.router, prefix="/api")
+
+
+@app.on_event("startup")
+def start_background_worker() -> None:
+    start_render_worker()
 
 os.makedirs("storage/videos", exist_ok=True)
 Base.metadata.create_all(bind=engine)

@@ -29,7 +29,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 type PageKey =
   | 'create'
@@ -100,11 +100,12 @@ const formatStyle = {
 function App() {
   const [accessToken, setAccessToken] = useState<string | null>(() => localStorage.getItem('access_token'));
   const [userEmail, setUserEmail] = useState(() => localStorage.getItem('user_email') || '');
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup' | 'forgot' | 'reset'>('signin');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [resetToken, setResetToken] = useState('');
   const [activePage, setActivePage] = useState<PageKey>('create');
   const [activeMode, setActiveMode] = useState<ModeKey>('text');
   const [projectRows, setProjectRows] = useState<Project[]>([]);
@@ -143,13 +144,38 @@ function App() {
     setAuthBusy(true);
     setAuthError('');
     try {
-      const response = await fetch(`${API_BASE}/api/auth/${authMode}`, {
+      const endpoint = authMode === 'forgot'
+        ? 'forgot-password'
+        : authMode === 'reset'
+          ? 'reset-password'
+          : authMode;
+      const body = authMode === 'forgot'
+        ? { email: authEmail }
+        : authMode === 'reset'
+          ? { token: resetToken, password: authPassword }
+          : { email: authEmail, password: authPassword };
+      const response = await fetch(`${API_BASE}/api/auth/${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: authEmail, password: authPassword }),
+        body: JSON.stringify(body),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || 'Authentication failed');
+      if (authMode === 'forgot') {
+        setResetToken(data.development_token || '');
+        setAuthPassword('');
+        setAuthMode('reset');
+        setAuthError(data.message || 'Check your email for reset instructions.');
+        return;
+      }
+      if (authMode === 'reset') {
+        setAuthError('');
+        setResetToken('');
+        setAuthPassword('');
+        setAuthMode('signin');
+        setAuthError(data.message || 'Password updated.');
+        return;
+      }
       localStorage.setItem('access_token', data.access_token);
       localStorage.setItem('user_email', data.user.email);
       setAccessToken(data.access_token);
@@ -714,39 +740,81 @@ function App() {
           <div className="mb-6 text-center">
             <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-violet-500 text-2xl font-bold text-white">M</div>
             <h1 className="text-2xl font-bold text-slate-900">Masud AI Video Studio</h1>
-            <p className="mt-1 text-sm text-slate-500">{authMode === 'signin' ? 'Sign in to your account' : 'Create a free account'}</p>
+            <p className="mt-1 text-sm text-slate-500">
+              {authMode === 'signin'
+                ? 'Sign in to your account'
+                : authMode === 'signup'
+                  ? 'Create a free account'
+                  : authMode === 'forgot'
+                    ? 'Request password reset'
+                    : 'Set a new password'}
+            </p>
           </div>
-          <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="auth-email">Email</label>
-          <input
-            id="auth-email"
-            autoComplete="email"
-            type="email"
-            required
-            value={authEmail}
-            onChange={(event) => setAuthEmail(event.target.value)}
-            className="mb-4 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 outline-none focus:border-sky-400"
-          />
-          <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="auth-password">Password</label>
-          <input
-            id="auth-password"
-            autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'}
-            type="password"
-            minLength={authMode === 'signup' ? 8 : 1}
-            maxLength={128}
-            required
-            value={authPassword}
-            onChange={(event) => setAuthPassword(event.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 outline-none focus:border-sky-400"
-          />
+          {authMode !== 'reset' && (
+            <>
+              <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="auth-email">Email</label>
+              <input
+                id="auth-email"
+                autoComplete="email"
+                type="email"
+                required
+                value={authEmail}
+                onChange={(event) => setAuthEmail(event.target.value)}
+                className="mb-4 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 outline-none focus:border-sky-400"
+              />
+            </>
+          )}
+          {authMode === 'reset' && (
+            <>
+              <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="reset-token">Reset token</label>
+              <input
+                id="reset-token"
+                required
+                value={resetToken}
+                onChange={(event) => setResetToken(event.target.value)}
+                className="mb-4 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 outline-none focus:border-sky-400"
+              />
+            </>
+          )}
+          {authMode !== 'forgot' && (
+            <>
+              <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="auth-password">{authMode === 'reset' ? 'New password' : 'Password'}</label>
+              <input
+                id="auth-password"
+                autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'}
+                type="password"
+                minLength={authMode === 'signin' ? 1 : 8}
+                maxLength={128}
+                required
+                value={authPassword}
+                onChange={(event) => setAuthPassword(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 outline-none focus:border-sky-400"
+              />
+            </>
+          )}
           {authError && <p role="alert" className="mt-3 text-sm text-rose-600">{authError}</p>}
           <button disabled={authBusy} className="mt-5 w-full rounded-xl bg-gradient-to-r from-sky-600 to-violet-600 px-4 py-3 font-semibold text-white disabled:opacity-60">
-            {authBusy ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}
+            {authBusy
+              ? 'Please wait…'
+              : authMode === 'signin'
+                ? 'Sign in'
+                : authMode === 'signup'
+                  ? 'Create account'
+                  : authMode === 'forgot'
+                    ? 'Send reset instructions'
+                    : 'Update password'}
           </button>
           <p className="mt-4 text-center text-sm text-slate-600">
-            {authMode === 'signin' ? 'New here?' : 'Already registered?'}{' '}
-            <button type="button" onClick={() => { setAuthMode(authMode === 'signin' ? 'signup' : 'signin'); setAuthError(''); }} className="font-semibold text-sky-700">
-              {authMode === 'signin' ? 'Create account' : 'Sign in'}
-            </button>
+            {authMode === 'signin' && (
+              <>
+                <button type="button" onClick={() => { setAuthMode('forgot'); setAuthError(''); }} className="font-semibold text-sky-700">Forgot password?</button>
+                <span className="mx-2">•</span>
+                <button type="button" onClick={() => { setAuthMode('signup'); setAuthError(''); }} className="font-semibold text-sky-700">Create account</button>
+              </>
+            )}
+            {authMode !== 'signin' && (
+              <button type="button" onClick={() => { setAuthMode('signin'); setAuthError(''); setResetToken(''); }} className="font-semibold text-sky-700">Back to sign in</button>
+            )}
           </p>
         </form>
       </div>

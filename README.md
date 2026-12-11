@@ -81,6 +81,19 @@ cp .env.example backend/.env
 - To test from an Android phone on the same Wi-Fi, set `VITE_API_BASE_URL` in `frontend/.env` to the computer's LAN IP and port `8000`; set `FRONTEND_URL` in `backend/.env` to the frontend's LAN origin. Start Vite with `npm run dev -- --host 0.0.0.0` and FastAPI with `uvicorn app.main:app --reload --host 0.0.0.0 --port 8000`. Allow these ports through the computer's firewall.
 - Do not use the development server or SQLite/local video folder as a public production deployment. Persistent cloud storage, a durable render queue, HTTPS, and account recovery/rate limiting still need deployment-specific setup.
 
+## Free production deployment
+
+1. Create a Supabase project. Set `DATABASE_URL` to the Supabase PostgreSQL connection URL and install `psycopg[binary]` from `backend/requirements.txt`.
+2. Create a private Supabase Storage bucket (default: `videos`) and set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `STORAGE_BUCKET` in `backend/.env`.
+3. Set a strong 32+ character `SECRET_KEY`, `ENVIRONMENT=production`, `FRONTEND_URL=https://your-domain`, and optional `ADDITIONAL_FRONTEND_ORIGINS`.
+4. Add `GEMINI_API_KEY`, `PEXELS_API_KEY`, and SMTP variables when those providers are used.
+5. Copy `frontend/.env.example` to `frontend/.env`; for same-domain Docker deployment leave `VITE_API_BASE_URL=` empty.
+6. Set `DOMAIN=your-domain` and run `docker compose up -d --build`. Caddy provisions HTTPS automatically when the domain points to the server.
+
+The backend uses a database-backed render queue and a worker thread. Run only one worker process on the current configuration. Database/project state and the render queue survive restarts; local fallback video files should be backed up or migrated to Supabase.
+
+Run `scripts/backup.sh` for a timestamped SQLite/Postgres and local-video backup. Set `DATABASE_URL` and `BACKUP_DIR` for PostgreSQL/Supabase exports.
+
 ## Local development notes
 
 - The app works in demo mode without external APIs.

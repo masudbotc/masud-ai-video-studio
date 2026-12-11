@@ -2,14 +2,15 @@ import re
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Project, Scene, User
+from app.models import Project, RenderJob, Scene, User
 from app.schemas import ProjectCreate, ProjectUpdate
 from app.security import get_current_user
 from app.services.generation import generate_story, render_mp4
+from app.storage import create_supabase_signed_url
 
 router = APIRouter(prefix="/projects")
 
@@ -265,7 +266,6 @@ def run_auto_production(project_id: int):
 @router.post("/{project_id}/render")
 def render_project(
     project_id: int,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -279,14 +279,14 @@ def render_project(
     project.render_progress = 0
     project.error_message = None
     db.commit()
-    background_tasks.add_task(run_render, project_id)
+    db.add(RenderJob(project_id=project.id, kind="render"))
+    db.commit()
     return serialize_project(project)
 
 
 @router.post("/{project_id}/auto-produce")
 def auto_produce(
     project_id: int,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -301,7 +301,8 @@ def auto_produce(
     project.error_message = None
     project.storage_path = None
     db.commit()
-    background_tasks.add_task(run_auto_production, project_id)
+    db.add(RenderJob(project_id=project.id, kind="auto"))
+    db.commit()
     return serialize_project(project)
 
 
@@ -326,6 +327,12 @@ def download_project_video(
     project = db.query(Project).filter(Project.id == project_id, Project.user_id == user.id).first()
     if not project or not project.storage_path:
         raise HTTPException(status_code=404, detail="Rendered video not found")
+    if project.storage_path.startswith("http://") or project.storage_path.startswith("https://"):
+        object_path = f"projects/{project.id}/{project.storage_path.rsplit('/', 1)[-1]}"
+        signed = create_supabase_signed_url(object_path)
+        if signed:
+            return RedirectResponse(signed)
+        raise HTTPException(status_code=503, detail="Cloud storage download is temporarily unavailable")
     video_path = Path("storage/videos") / Path(project.storage_path).name
     if not video_path.is_file():
         raise HTTPException(status_code=404, detail="Rendered video file is missing")
