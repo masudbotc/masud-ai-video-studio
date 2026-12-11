@@ -9,9 +9,12 @@ from app.storage import upload_to_supabase
 from app.config import settings
 
 
-def _process_job(job: RenderJob) -> None:
+def _process_job(job_id: int) -> None:
     db = SessionLocal()
     try:
+        job = db.query(RenderJob).filter(RenderJob.id == job_id).first()
+        if job is None:
+            return
         project = db.query(Project).filter(Project.id == job.project_id).first()
         if project is None:
             job.status = "failed"
@@ -114,13 +117,7 @@ def run_render_worker() -> None:
                 db.commit()
                 job_id = job.id
                 db.close()
-                claimed_db = SessionLocal()
-                try:
-                    claimed = claimed_db.query(RenderJob).filter(RenderJob.id == job_id).first()
-                    if claimed:
-                        _process_job(claimed)
-                finally:
-                    claimed_db.close()
+                _process_job(job_id)
                 continue
         finally:
             db.close()
@@ -130,6 +127,17 @@ def run_render_worker() -> None:
 def start_render_worker() -> threading.Thread | None:
     if not settings.start_render_worker:
         return None
+    db = SessionLocal()
+    try:
+        db.query(RenderJob).filter(
+            RenderJob.status.in_(["claimed", "processing"])
+        ).update(
+            {"status": "queued", "progress": 0},
+            synchronize_session=False,
+        )
+        db.commit()
+    finally:
+        db.close()
     worker = threading.Thread(target=run_render_worker, name="render-worker", daemon=True)
     worker.start()
     return worker

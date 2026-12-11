@@ -36,6 +36,12 @@ Masud AI Video Studio is a modern AI video creation MVP inspired by the workflow
 
 ## Quick start
 
+### GitHub Codespaces (recommended for Android)
+
+Create a Codespace from `main`. The dev container installs Node.js, Python dependencies, FFmpeg, and eSpeak-ng, then starts the web app and API automatically. Open the forwarded **Video Studio** port (5173). Add Codespaces user secrets `AI_PROVIDER`, `OPENAI_API_KEY`, and/or `GEMINI_API_KEY`, grant this repository access, then rebuild the Codespace after the devcontainer setup is added. Secret values are injected as environment variables and never need to be written in `.env` or printed in the terminal.
+
+The Codespaces `postStartCommand` reports readiness. If the browser does not open, use the **Ports** tab and open port 5173. Backend logs are at `/tmp/masud-ai-video-studio/backend.log`.
+
 ### 1) Frontend
 
 ```bash
@@ -79,7 +85,7 @@ cp .env.example backend/.env
 - Existing projects from before accounts were added are left unassigned and hidden rather than being exposed to the first account.
 - Before a public deployment, set `ENVIRONMENT=production` and a randomly generated `SECRET_KEY` of at least 32 characters. Example: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
 - To test from an Android phone on the same Wi-Fi, set `VITE_API_BASE_URL` in `frontend/.env` to the computer's LAN IP and port `8000`; set `FRONTEND_URL` in `backend/.env` to the frontend's LAN origin. Start Vite with `npm run dev -- --host 0.0.0.0` and FastAPI with `uvicorn app.main:app --reload --host 0.0.0.0 --port 8000`. Allow these ports through the computer's firewall.
-- Do not use the development server or SQLite/local video folder as a public production deployment. Persistent cloud storage, a durable render queue, HTTPS, and account recovery/rate limiting still need deployment-specific setup.
+- Do not use the development server or SQLite/local video folder as a public production deployment. Configure Supabase, HTTPS/domain, SMTP, backups, and a production host before accepting public users.
 
 ## Free production deployment
 
