@@ -2,18 +2,36 @@ import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+from sqlalchemy import inspect
 
 from app.config import settings
 from app.database import Base, engine
-from app.models import Project, Scene
+from app.models import Project, Scene, User
 from app.routers import auth, projects
 
 app = FastAPI(title="Masud AI Video Studio API", version="1.0.0")
 
+if settings.environment.lower() == "production" and (
+    len(settings.secret_key) < 32
+    or settings.secret_key.startswith("generate-a-random-secret")
+    or settings.secret_key == "dev-secret-key"
+):
+    raise RuntimeError("SECRET_KEY must be at least 32 characters in production")
+
+allowed_origins = {
+    settings.frontend_url,
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+}
+allowed_origins.update(
+    origin.strip()
+    for origin in settings.additional_frontend_origins.split(",")
+    if origin.strip()
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.frontend_url, "http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=sorted(allowed_origins),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -24,7 +42,26 @@ app.include_router(projects.router, prefix="/api")
 
 os.makedirs("storage/videos", exist_ok=True)
 Base.metadata.create_all(bind=engine)
-app.mount("/storage", StaticFiles(directory="storage"), name="storage")
+project_columns = {
+    column["name"] for column in inspect(engine).get_columns("projects")
+}
+project_migrations = {
+    "user_id": "INTEGER REFERENCES users(id)",
+    "render_progress": "INTEGER DEFAULT 0",
+    "storage_path": "TEXT",
+    "error_message": "TEXT",
+}
+missing_project_columns = {
+    name: definition
+    for name, definition in project_migrations.items()
+    if name not in project_columns
+}
+if missing_project_columns:
+    with engine.begin() as connection:
+        for name, definition in missing_project_columns.items():
+            connection.exec_driver_sql(
+                f"ALTER TABLE projects ADD COLUMN {name} {definition}"
+            )
 
 
 @app.get("/health")

@@ -5,6 +5,7 @@ class Settings(BaseSettings):
     app_name: str = "Masud AI Video Studio"
     environment: str = "development"
     frontend_url: str = "http://localhost:5173"
+    additional_frontend_origins: str = ""
     secret_key: str = "dev-secret-key"
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 120

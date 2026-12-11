@@ -73,6 +73,14 @@ cp .env.example backend/.env
 - Install FFmpeg and `espeak-ng` (or `espeak`) on the backend host for MP4 rendering and local narration (Ubuntu/Debian: `sudo apt install ffmpeg espeak-ng`). No paid provider is required; without a Pexels key, the app renders captioned backgrounds instead of stock footage.
 - API keys must stay in the backend `.env`; do not put them in frontend environment variables or commit them.
 
+## Accounts and Android/LAN access
+
+- Users must create an account or sign in. Passwords are hashed and projects/video downloads are scoped to the signed-in user.
+- Existing projects from before accounts were added are left unassigned and hidden rather than being exposed to the first account.
+- Before a public deployment, set `ENVIRONMENT=production` and a randomly generated `SECRET_KEY` of at least 32 characters. Example: `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+- To test from an Android phone on the same Wi-Fi, set `VITE_API_BASE_URL` in `frontend/.env` to the computer's LAN IP and port `8000`; set `FRONTEND_URL` in `backend/.env` to the frontend's LAN origin. Start Vite with `npm run dev -- --host 0.0.0.0` and FastAPI with `uvicorn app.main:app --reload --host 0.0.0.0 --port 8000`. Allow these ports through the computer's firewall.
+- Do not use the development server or SQLite/local video folder as a public production deployment. Persistent cloud storage, a durable render queue, HTTPS, and account recovery/rate limiting still need deployment-specific setup.
+
 ## Local development notes
 
 - The app works in demo mode without external APIs.

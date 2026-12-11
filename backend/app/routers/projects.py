@@ -6,8 +6,9 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Project, Scene
+from app.models import Project, Scene, User
 from app.schemas import ProjectCreate, ProjectUpdate
+from app.security import get_current_user
 from app.services.generation import generate_story, render_mp4
 
 router = APIRouter(prefix="/projects")
@@ -43,18 +44,31 @@ def serialize_project(project: Project) -> dict:
 
 
 @router.get("")
-def list_projects(db: Session = Depends(get_db)):
-    projects = db.query(Project).order_by(Project.id.desc()).all()
+def list_projects(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    projects = (
+        db.query(Project)
+        .filter(Project.user_id == user.id)
+        .order_by(Project.id.desc())
+        .all()
+    )
     return {"items": [serialize_project(project) for project in projects]}
 
 
 @router.post("")
-def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
+def create_project(
+    payload: ProjectCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     project = Project(
+        user_id=user.id,
         name=payload.name,
         mode=payload.mode,
         script=payload.script,
-        status=payload.status,
+        status="Draft",
         aspect_ratio=payload.aspect_ratio,
         language=payload.language,
         voice_name=payload.voice_name,
@@ -67,8 +81,13 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
 
 
 @router.patch("/{project_id}")
-def update_project(project_id: int, payload: ProjectUpdate, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == project_id).first()
+def update_project(
+    project_id: int,
+    payload: ProjectUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    project = db.query(Project).filter(Project.id == project_id, Project.user_id == user.id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     for field, value in payload.model_dump(exclude_unset=True).items():
@@ -79,8 +98,12 @@ def update_project(project_id: int, payload: ProjectUpdate, db: Session = Depend
 
 
 @router.delete("/{project_id}")
-def delete_project(project_id: int, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == project_id).first()
+def delete_project(
+    project_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    project = db.query(Project).filter(Project.id == project_id, Project.user_id == user.id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     db.delete(project)
@@ -89,8 +112,12 @@ def delete_project(project_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/{project_id}/generate")
-def generate_project(project_id: int, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == project_id).first()
+def generate_project(
+    project_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    project = db.query(Project).filter(Project.id == project_id, Project.user_id == user.id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
@@ -236,8 +263,13 @@ def run_auto_production(project_id: int):
 
 
 @router.post("/{project_id}/render")
-def render_project(project_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == project_id).first()
+def render_project(
+    project_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    project = db.query(Project).filter(Project.id == project_id, Project.user_id == user.id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     if not project.scenes:
@@ -252,8 +284,13 @@ def render_project(project_id: int, background_tasks: BackgroundTasks, db: Sessi
 
 
 @router.post("/{project_id}/auto-produce")
-def auto_produce(project_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == project_id).first()
+def auto_produce(
+    project_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    project = db.query(Project).filter(Project.id == project_id, Project.user_id == user.id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     if not (project.script or project.name).strip():
@@ -269,16 +306,24 @@ def auto_produce(project_id: int, background_tasks: BackgroundTasks, db: Session
 
 
 @router.get("/{project_id}")
-def get_project(project_id: int, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == project_id).first()
+def get_project(
+    project_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    project = db.query(Project).filter(Project.id == project_id, Project.user_id == user.id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     return serialize_project(project)
 
 
 @router.get("/{project_id}/download")
-def download_project_video(project_id: int, db: Session = Depends(get_db)):
-    project = db.query(Project).filter(Project.id == project_id).first()
+def download_project_video(
+    project_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    project = db.query(Project).filter(Project.id == project_id, Project.user_id == user.id).first()
     if not project or not project.storage_path:
         raise HTTPException(status_code=404, detail="Rendered video not found")
     video_path = Path("storage/videos") / Path(project.storage_path).name

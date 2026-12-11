@@ -27,6 +27,7 @@ import {
   Video
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '');
 
@@ -97,6 +98,13 @@ const formatStyle = {
 };
 
 function App() {
+  const [accessToken, setAccessToken] = useState<string | null>(() => localStorage.getItem('access_token'));
+  const [userEmail, setUserEmail] = useState(() => localStorage.getItem('user_email') || '');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
   const [activePage, setActivePage] = useState<PageKey>('create');
   const [activeMode, setActiveMode] = useState<ModeKey>('text');
   const [projectRows, setProjectRows] = useState<Project[]>([]);
@@ -117,9 +125,47 @@ function App() {
 
   const characterCount = useMemo(() => script.length, [script]);
 
-  const refreshProjects = async () => {
+  const apiFetch = async (url: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers);
+    if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+    const response = await fetch(url, { ...init, headers });
+    if (response.status === 401 && accessToken) {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('user_email');
+      setAccessToken(null);
+      setUserEmail('');
+    }
+    return response;
+  };
+
+  const submitAuth = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setAuthBusy(true);
+    setAuthError('');
     try {
-      const response = await fetch(`${API_BASE}/api/projects`);
+      const response = await fetch(`${API_BASE}/api/auth/${authMode}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: authEmail, password: authPassword }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Authentication failed');
+      localStorage.setItem('access_token', data.access_token);
+      localStorage.setItem('user_email', data.user.email);
+      setAccessToken(data.access_token);
+      setUserEmail(data.user.email);
+      setAuthPassword('');
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Authentication failed');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const refreshProjects = async () => {
+    if (!accessToken) return;
+    try {
+      const response = await apiFetch(`${API_BASE}/api/projects`);
       if (!response.ok) return;
       const data = await response.json();
       setProjectRows(data.items.map((project: any) => ({
@@ -137,13 +183,13 @@ function App() {
 
   useEffect(() => {
     refreshProjects();
-  }, []);
+  }, [accessToken]);
 
   useEffect(() => {
     if (!currentProjectId || !['Queued', 'Processing'].includes(renderStatus)) return;
     const timer = window.setInterval(async () => {
       try {
-        const response = await fetch(`${API_BASE}/api/projects/${currentProjectId}`);
+        const response = await apiFetch(`${API_BASE}/api/projects/${currentProjectId}`);
         if (!response.ok) return;
         const project = await response.json();
         setRenderStatus(project.status);
@@ -159,28 +205,30 @@ function App() {
           })));
         }
         if (project.script) setScript(project.script);
-        if (project.storage_path) setDownloadPath(`${API_BASE}/api/projects/${currentProjectId}/download`);
+        if (project.storage_path && !downloadPath) {
+          const videoResponse = await apiFetch(`${API_BASE}/api/projects/${currentProjectId}/download`);
+          if (videoResponse.ok) setDownloadPath(URL.createObjectURL(await videoResponse.blob()));
+        }
         if (!['Queued', 'Processing'].includes(project.status)) await refreshProjects();
       } catch {
         // Keep polling and surface no extra network noise.
       }
     }, 1200);
     return () => window.clearInterval(timer);
-  }, [currentProjectId, renderStatus]);
+  }, [accessToken, currentProjectId, downloadPath, renderStatus]);
 
   const saveDraft = async (manageBusy = true) => {
     if (manageBusy) setBusy(true);
     try {
       let projectId = currentProjectId;
       if (!projectId) {
-        const response = await fetch(`${API_BASE}/api/projects`, {
+        const response = await apiFetch(`${API_BASE}/api/projects`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             name: 'Untitled AI Video',
             mode: activeMode,
             script,
-            status: 'Draft',
             aspect_ratio: aspectRatio,
             language,
             voice_name: voiceName,
@@ -192,7 +240,7 @@ function App() {
         projectId = project.id;
         setCurrentProjectId(project.id);
       } else {
-        const response = await fetch(`${API_BASE}/api/projects/${projectId}`, {
+        const response = await apiFetch(`${API_BASE}/api/projects/${projectId}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -223,7 +271,7 @@ function App() {
     try {
       const projectId = await saveDraft(false);
       if (!projectId) return;
-      const response = await fetch(`${API_BASE}/api/projects/${projectId}/generate`, { method: 'POST' });
+      const response = await apiFetch(`${API_BASE}/api/projects/${projectId}/generate`, { method: 'POST' });
       if (!response.ok) throw new Error((await response.json()).detail || 'Could not generate storyboard');
       const data = await response.json();
       setScript(data.project.script);
@@ -250,7 +298,7 @@ function App() {
     try {
       const projectId = currentProjectId || await saveDraft(false);
       if (!projectId) return;
-      const response = await fetch(`${API_BASE}/api/projects/${projectId}/render`, { method: 'POST' });
+      const response = await apiFetch(`${API_BASE}/api/projects/${projectId}/render`, { method: 'POST' });
       if (!response.ok) throw new Error((await response.json()).detail || 'Could not start render');
       const project = await response.json();
       setRenderStatus(project.status);
@@ -270,7 +318,7 @@ function App() {
     try {
       const projectId = await saveDraft(false);
       if (!projectId) return;
-      const response = await fetch(`${API_BASE}/api/projects/${projectId}/auto-produce`, { method: 'POST' });
+      const response = await apiFetch(`${API_BASE}/api/projects/${projectId}/auto-produce`, { method: 'POST' });
       if (!response.ok) throw new Error((await response.json()).detail || 'Could not start automatic production');
       const project = await response.json();
       setRenderStatus(project.status);
@@ -282,6 +330,17 @@ function App() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const signOut = () => {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('user_email');
+    if (downloadPath) URL.revokeObjectURL(downloadPath);
+    setAccessToken(null);
+    setUserEmail('');
+    setCurrentProjectId(null);
+    setDownloadPath('');
+    setProjectRows([]);
   };
 
   const renderPage = () => {
@@ -473,15 +532,15 @@ function App() {
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-soft">
             <div className="flex items-center gap-4">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-violet-600 text-lg font-bold text-white">MS</div>
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-sky-500 to-violet-600 text-lg font-bold text-white">{userEmail.slice(0, 2).toUpperCase()}</div>
               <div>
-                <h3 className="text-xl font-semibold text-slate-900">Masud Sarker</h3>
-                <p className="text-slate-500">masud@ai-video.studio</p>
+                <h3 className="text-xl font-semibold text-slate-900">{userEmail}</h3>
+                <p className="text-slate-500">Free account</p>
               </div>
             </div>
             <div className="mt-6 grid gap-4 md:grid-cols-3">
-              <div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Projects</p><p className="mt-2 text-2xl font-bold text-slate-900">42</p></div>
-              <div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Videos</p><p className="mt-2 text-2xl font-bold text-slate-900">18</p></div>
+              <div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Projects</p><p className="mt-2 text-2xl font-bold text-slate-900">{projectRows.length}</p></div>
+              <div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Videos</p><p className="mt-2 text-2xl font-bold text-slate-900">{projectRows.filter((project) => project.status === 'Completed').length}</p></div>
               <div className="rounded-xl bg-slate-50 p-4"><p className="text-sm text-slate-500">Plan</p><p className="mt-2 text-2xl font-bold text-slate-900">Free</p></div>
             </div>
           </div>
@@ -648,6 +707,52 @@ function App() {
     );
   };
 
+  if (!accessToken) {
+    return (
+      <div className="app-shell flex min-h-screen items-center justify-center p-4">
+        <form onSubmit={submitAuth} className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-soft">
+          <div className="mb-6 text-center">
+            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500 to-violet-500 text-2xl font-bold text-white">M</div>
+            <h1 className="text-2xl font-bold text-slate-900">Masud AI Video Studio</h1>
+            <p className="mt-1 text-sm text-slate-500">{authMode === 'signin' ? 'Sign in to your account' : 'Create a free account'}</p>
+          </div>
+          <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="auth-email">Email</label>
+          <input
+            id="auth-email"
+            autoComplete="email"
+            type="email"
+            required
+            value={authEmail}
+            onChange={(event) => setAuthEmail(event.target.value)}
+            className="mb-4 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 outline-none focus:border-sky-400"
+          />
+          <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="auth-password">Password</label>
+          <input
+            id="auth-password"
+            autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'}
+            type="password"
+            minLength={authMode === 'signup' ? 8 : 1}
+            maxLength={128}
+            required
+            value={authPassword}
+            onChange={(event) => setAuthPassword(event.target.value)}
+            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 outline-none focus:border-sky-400"
+          />
+          {authError && <p role="alert" className="mt-3 text-sm text-rose-600">{authError}</p>}
+          <button disabled={authBusy} className="mt-5 w-full rounded-xl bg-gradient-to-r from-sky-600 to-violet-600 px-4 py-3 font-semibold text-white disabled:opacity-60">
+            {authBusy ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}
+          </button>
+          <p className="mt-4 text-center text-sm text-slate-600">
+            {authMode === 'signin' ? 'New here?' : 'Already registered?'}{' '}
+            <button type="button" onClick={() => { setAuthMode(authMode === 'signin' ? 'signup' : 'signin'); setAuthError(''); }} className="font-semibold text-sky-700">
+              {authMode === 'signin' ? 'Create account' : 'Sign in'}
+            </button>
+          </p>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell p-4 md:p-6">
       <div className="mx-auto max-w-[1600px] overflow-hidden rounded-[28px] border border-slate-200 bg-white/70 shadow-soft">
@@ -682,6 +787,10 @@ function App() {
               <div className="flex items-center justify-between text-slate-200">
                 <span className="text-sm font-medium">Usage</span>
                 <span className="text-xs text-sky-300">18/30</span>
+              </div>
+              <div className="mt-4 rounded-2xl border border-slate-700 bg-slate-800/80 p-4">
+                <p className="truncate text-sm text-slate-200">{userEmail}</p>
+                <button onClick={signOut} className="mt-2 text-sm font-medium text-sky-300 hover:text-white">Sign out</button>
               </div>
               <div className="mt-3 h-2.5 rounded-full bg-slate-700">
                 <div className="h-full w-[60%] rounded-full bg-gradient-to-r from-sky-500 to-violet-500" />
