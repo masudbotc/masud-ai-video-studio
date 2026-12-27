@@ -28,10 +28,12 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import IslamicStoryMaker, { type IslamicScene } from './IslamicStoryMaker';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 type PageKey =
+  | 'islamic'
   | 'create'
   | 'videos'
   | 'templates'
@@ -61,6 +63,7 @@ type Scene = {
 };
 
 const navItems: { key: PageKey; label: string; icon: any }[] = [
+  { key: 'islamic', label: 'Islamic Story Maker', icon: BookOpen },
   { key: 'create', label: 'Create Video', icon: Plus },
   { key: 'videos', label: 'My Videos', icon: Film },
   { key: 'templates', label: 'Templates', icon: LayoutGrid },
@@ -370,6 +373,21 @@ function App() {
   };
 
   const renderPage = () => {
+    if (activePage === 'islamic') {
+      return <IslamicStoryMaker onUseStory={(story: string, storyScenes: IslamicScene[]) => {
+        setScript(story);
+        setScenes(storyScenes.map(scene => ({ id: scene.id, title: scene.title, duration: scene.duration, visual: scene.visual, caption: scene.caption })));
+        setLanguage('Bengali');
+        setVoiceName('bn');
+        setAspectRatio('16:9');
+        setExportQuality('1080p');
+        setCurrentProjectId(null);
+        setDownloadPath('');
+        setRenderStatus('Storyboard ready');
+        setProductionError('');
+        setActivePage('create');
+      }} />;
+    }
     if (activePage === 'videos') {
       return (
         <div className="space-y-6">
