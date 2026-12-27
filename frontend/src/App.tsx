@@ -283,6 +283,17 @@ function App() {
         });
         if (!response.ok) throw new Error((await response.json()).detail || 'Could not save project');
       }
+      if (projectId && scenes.length) {
+        const sceneResponse = await apiFetch(`${API_BASE}/api/projects/${projectId}/scenes`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scenes: scenes.map(scene => ({
+            title: scene.title, duration: scene.duration, visual: scene.visual,
+            caption: scene.caption, transition: 'fade'
+          })) }),
+        });
+        if (!sceneResponse.ok) throw new Error((await sceneResponse.json()).detail || 'Could not save storyboard scenes');
+      }
       await refreshProjects();
       setRenderStatus('Draft saved');
       setProductionError('');
@@ -378,7 +389,7 @@ function App() {
         setScript(story);
         setScenes(storyScenes.map(scene => ({ id: scene.id, title: scene.title, duration: scene.duration, visual: scene.visual, caption: scene.caption })));
         setLanguage('Bengali');
-        setVoiceName('bn');
+        setVoiceName('bn-BD-PradeepNeural');
         setAspectRatio('16:9');
         setExportQuality('1080p');
         setCurrentProjectId(null);
