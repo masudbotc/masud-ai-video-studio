@@ -2,6 +2,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import uuid
 from pathlib import Path
@@ -140,21 +141,38 @@ def _download_pexels_video(query: str, target: Path, width: int) -> bool:
 
 
 def _make_voiceover(script: str, target: Path, language: str | None, voice_name: str | None) -> None:
-    executable = shutil.which("espeak-ng") or shutil.which("espeak")
-    if not executable:
-        raise RuntimeError("Install espeak-ng on the backend host to generate narration")
     if not script.strip():
         raise RuntimeError("A script is required to generate narration")
-    voice = voice_name if voice_name in {"en", "en-us", "bn"} else (
-        "bn" if (language or "").lower().startswith("bn") else "en"
-    )
+
+    is_bengali = (language or "").lower().startswith("bn")
+    if is_bengali:
+        voice = voice_name if voice_name and voice_name.startswith("bn-BD-") else "bn-BD-PradeepNeural"
+        mp3_target = target.with_suffix(".mp3")
+        edge = subprocess.run(
+            [sys.executable, "-m", "edge_tts", "--voice", voice,
+             "--text", script[:10000], "--write-media", str(mp3_target)],
+            capture_output=True, timeout=120,
+        )
+        if edge.returncode == 0 and mp3_target.exists() and mp3_target.stat().st_size:
+            convert = subprocess.run(
+                [settings.ffmpeg_path, "-y", "-i", str(mp3_target),
+                 "-ar", "24000", "-ac", "1", str(target)],
+                capture_output=True, timeout=60,
+            )
+            mp3_target.unlink(missing_ok=True)
+            if convert.returncode == 0 and target.exists() and target.stat().st_size:
+                return
+
+    executable = shutil.which("espeak-ng") or shutil.which("espeak")
+    if not executable:
+        raise RuntimeError("Bangla neural TTS failed and espeak-ng fallback is unavailable. Install edge-tts with internet access or espeak-ng.")
+    voice = "bn" if is_bengali else (voice_name if voice_name in {"en", "en-us"} else "en")
     result = subprocess.run(
-        [executable, "-v", voice, "-s", "155", "-w", str(target), script[:10000]],
-        capture_output=True,
-        timeout=45,
+        [executable, "-v", voice, "-s", "145", "-w", str(target), script[:10000]],
+        capture_output=True, timeout=60,
     )
     if result.returncode != 0 or not target.exists() or target.stat().st_size == 0:
-        raise RuntimeError(f"Could not synthesize narration in the selected voice ({voice})")
+        raise RuntimeError(f"Could not synthesize narration in the selected language ({voice})")
 
 
 def render_mp4(
