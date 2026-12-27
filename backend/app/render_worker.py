@@ -31,7 +31,7 @@ def _process_job(job_id: int) -> None:
         job.attempts = (job.attempts or 0) + 1
         db.commit()
 
-        if job.kind == "auto":
+        if job.kind == "auto" and not project.scenes:
             story = generate_story(project.script or project.name)
             project.script = story["script"]
             for scene in list(project.scenes):
@@ -46,6 +46,7 @@ def _process_job(job_id: int) -> None:
                     subtitle_text=scene["caption"],
                 ))
             db.commit()
+        if job.kind == "auto":
             job.progress = 25
             project.render_progress = 25
             db.commit()
