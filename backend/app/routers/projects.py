@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Project, RenderJob, Scene, User
-from app.schemas import ProjectCreate, ProjectUpdate
+from app.schemas import ProjectCreate, ProjectUpdate, SceneSave
 from app.security import get_current_user
 from app.services.generation import generate_story, render_mp4
 from app.storage import create_supabase_signed_url
@@ -110,6 +110,34 @@ def delete_project(
     db.delete(project)
     db.commit()
     return {"deleted": True, "project_id": project_id}
+
+
+
+@router.put("/{project_id}/scenes")
+def save_project_scenes(
+    project_id: int,
+    payload: SceneSave,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    project = db.query(Project).filter(Project.id == project_id, Project.user_id == user.id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    for scene in list(project.scenes):
+        db.delete(scene)
+    db.flush()
+    for index, scene in enumerate(payload.scenes, 1):
+        project.scenes.append(Scene(
+            scene_index=index,
+            title=scene.title,
+            duration_seconds=scene.duration,
+            visual_prompt=scene.visual,
+            subtitle_text=scene.caption,
+            transition=scene.transition,
+        ))
+    db.commit()
+    db.refresh(project)
+    return serialize_project(project)
 
 
 @router.post("/{project_id}/generate")
