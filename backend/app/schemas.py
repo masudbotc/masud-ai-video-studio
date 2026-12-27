@@ -30,3 +30,15 @@ class ProjectUpdate(BaseModel):
     language: Literal["English", "Bengali"] | None = None
     voice_name: str | None = None
     export_quality: Literal["720p", "1080p", "4K"] | None = None
+
+
+class SceneInput(BaseModel):
+    title: str = Field(..., min_length=1, max_length=100)
+    duration: int = Field(default=6, ge=3, le=30)
+    visual: str = Field(default="", max_length=2000)
+    caption: str = Field(default="", max_length=500)
+    transition: str = Field(default="fade", max_length=30)
+
+
+class SceneSave(BaseModel):
+    scenes: list[SceneInput] = Field(..., min_length=1, max_length=30)
